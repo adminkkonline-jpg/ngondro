@@ -1,0 +1,106 @@
+/**
+ * Ngöndro Log: saves counts from the phone app into this Google Sheet.
+ * Paste into Extensions > Apps Script, then Deploy > New deployment > Web app,
+ * "Execute as: Me", "Who has access: Anyone".
+ *
+ * The line below limits the script to this one spreadsheet.
+ * @OnlyCurrentDoc
+ */
+const LOG = ['Date', 'Practice', 'Count', 'Last updated', 'ID'];
+const SUM = ['Practice', 'Total', 'Target', 'Remaining', 'Done before app', 'ID', 'Includes ID'];
+
+function doGet() {
+  return ContentService.createTextOutput('The Ngondro Log script is running. Paste this page\'s link into the app.');
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    const msg = JSON.parse(e.postData.contents);
+    if (msg.action === 'load') return reply({ ok: true, rows: readLog(), practices: readSummary() });
+    if (msg.action === 'save') {
+      saveLog(msg.rows || []);
+      saveSummary(msg.practices || []);
+      SpreadsheetApp.flush();
+      return reply({ ok: true });
+    }
+    return reply({ ok: false, error: 'Unknown action' });
+  } catch (err) {
+    return reply({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function reply(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function tab(name, headers) {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  let s = book.getSheetByName(name);
+  if (!s) {
+    s = book.insertSheet(name);
+    s.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+
+function body(s, width) {
+  const n = s.getLastRow() - 1;
+  return n > 0 ? s.getRange(2, 1, n, width).getValues() : [];
+}
+
+function dateText(v) {
+  return v instanceof Date
+    ? Utilities.formatDate(v, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'yyyy-MM-dd')
+    : String(v);
+}
+
+// Stops a name that starts with = + - or @ from being treated as a formula.
+function plain(v) {
+  const t = String(v).slice(0, 80);
+  return /^[=+\-@]/.test(t) ? "'" + t : t;
+}
+
+function readLog() {
+  return body(tab('Log', LOG), 5).filter(r => r[4]).map(r => ({ date: dateText(r[0]), id: String(r[4]), count: Number(r[2]) || 0 }));
+}
+
+function readSummary() {
+  return body(tab('Summary', SUM), 7).filter(r => r[5]).map(r => ({ id: String(r[5]), name: String(r[0]), target: Number(r[2]) || 0, before: Number(r[4]) || 0, includes: String(r[6] || '') }));
+}
+
+// One row per practice per day. Saving a day again replaces its count.
+function saveLog(rows) {
+  const s = tab('Log', LOG);
+  const where = {};
+  body(s, 5).forEach((r, i) => { where[dateText(r[0]) + '|' + r[4]] = i + 2; });
+  let next = s.getLastRow() + 1;
+  const now = new Date();
+  rows.forEach(r => {
+    if (!/^\d{4}-\d\d-\d\d$/.test(r.date) || !/^[a-z][a-z0-9]*$/.test(r.id)) return;
+    const key = r.date + '|' + r.id;
+    const at = where[key] || (where[key] = next++);
+    s.getRange(at, 1).setNumberFormat('@');
+    s.getRange(at, 1, 1, 5).setValues([[r.date, plain(r.name), Number(r.count) || 0, now, r.id]]);
+  });
+}
+
+function saveSummary(practices) {
+  if (!practices.length) return;
+  const s = tab('Summary', SUM);
+  const sums = {};
+  readLog().forEach(r => { sums[r.id] = (sums[r.id] || 0) + r.count; });
+  const own = id => { const p = practices.find(x => x.id === id); return p ? (Number(p.before) || 0) + (sums[id] || 0) : 0; };
+  const out = practices.map(p => {
+    const before = Number(p.before) || 0, target = Number(p.target) || 0;
+    const total = own(p.id) + (p.includes && p.includes !== p.id ? own(p.includes) : 0);
+    return [plain(p.name), total, target || '', target ? Math.max(0, target - total) : '', before, p.id, p.includes || ''];
+  });
+  const old = s.getLastRow() - 1;
+  if (old > out.length) s.getRange(2 + out.length, 1, old - out.length, 7).clearContent();
+  s.getRange(2, 1, out.length, 7).setValues(out);
+}

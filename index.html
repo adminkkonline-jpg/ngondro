@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ngöndro Log</title>
+<meta name="theme-color" content="#edf1f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111d35" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ngöndro">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#edf1f7; --panel:#fff; --ink:#15233f; --soft:#53617c; --line:#cbd4e3;
+  --bead:#c13f2b; --empty:#bcc7da; --btn:#c13f2b; --btn-ink:#fff;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#111d35; --panel:#1a2947; --ink:#eef2fa; --soft:#a5b3cf; --line:#31436a;
+  --bead:#f0745c; --empty:#3a4d76; --btn:#f0745c; --btn-ink:#1b0d0a;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:manipulation}
+main{max-width:520px;margin:0 auto;min-height:100dvh;
+  padding:calc(14px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom))}
+h1{font-size:1.5rem;line-height:1.2;margin:0;font-weight:700;overflow-wrap:anywhere}
+h2{font-size:1.05rem;margin:32px 0 8px}
+p{margin:8px 0}
+.soft{color:var(--soft);font-size:.92rem}
+.num{font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
+button,.link{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--bead);outline-offset:3px}
+.link{background:none;border:0;padding:12px 0;min-height:44px;text-decoration:none;color:var(--soft);display:inline-block}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px 16px;min-height:50px;font-weight:600}
+.btn.main{background:var(--btn);color:var(--btn-ink);border-color:transparent}
+.btn:disabled{opacity:.45;cursor:default}
+.list{list-style:none;margin:14px 0 0;padding:0}
+.list a{display:block;text-decoration:none;padding:15px 0;border-bottom:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.row strong{overflow-wrap:anywhere}
+.bar{height:6px;border-radius:3px;background:var(--empty);margin:9px 0 5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--bead)}
+.day{display:grid;grid-template-columns:1fr auto auto;gap:18px;align-items:center;border-bottom:1px solid var(--line)}
+.list .day{margin:0}
+[hidden]{display:none!important}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.acts .main{grid-column:1/-1}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0 0}
+dt{color:var(--soft);font-size:.86rem}
+dd{margin:0;font-weight:700;font-size:1.12rem}
+label{display:block;font-size:.92rem;color:var(--soft);margin:12px 0 0}
+input,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-height:46px;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+details{border-bottom:1px solid var(--line)}
+summary{padding:14px 0;cursor:pointer;font-weight:600}
+details>div{padding-bottom:16px}
+dialog{border:0;border-radius:18px;background:var(--panel);color:var(--ink);width:min(92vw,400px);padding:22px}
+dialog::backdrop{background:rgba(8,14,28,.6)}
+dialog input{background:var(--bg)}
+ol{padding-left:1.3em}
+li{margin:6px 0}
+.list li{margin:0}
+#say{min-height:1.4em}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<dialog id="dlg"></dialog>
+<script>
+"use strict";
+/* ---------- Edit this list to change the starting practices ----------
+   target 0 means "count without a target". The fourth item is optional: the id of
+   another practice whose total is included in this one. */
+const DEFAULTS = [
+  ["refuge","Refuge, bodhisattva vow and prostrations",110000],
+  ["mandala","Mandala offering",110000],
+  ["vajrasattva","Vajrasattva hundred-syllable mantra",110000],
+  ["vajraguru","Vajra Guru mantra (ngöndro)",110000],
+  ["vajragurulong","Optional: 1,200,000 Vajra Guru mantras",1200000,"vajraguru"]
+];
+const KEY = "ngondro-counter-v1";
+const app = document.getElementById("app"), dlg = document.getElementById("dlg");
+const fmt = n => Number(n).toLocaleString();
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const whole = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(n, 1e9) : 0; };
+const pad = n => String(n).padStart(2, "0");
+const today = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+
+function fresh(){
+  return { practices: DEFAULTS.map(([id,name,target,includes]) => ({id,name,target,before:0,includes:includes || ""})),
+    days:{}, dirty:{}, cfgRev:0, cfgSent:0, malaCount:100, url:"", undo:[], lastSync:0 };
+}
+let S = fresh(), storageOK = true;
+try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(fresh(), JSON.parse(raw)); }
+catch (e) { storageOK = false; }
+function save(){
+  try { localStorage.setItem(KEY, JSON.stringify(S)); storageOK = true; }
+  catch (e) { storageOK = false; }
+}
+const get = (d, id) => (S.days[d] && S.days[d][id]) || 0;
+const own = p => p.before + Object.values(S.days).reduce((a, day) => a + (day[p.id] || 0), 0);
+const included = p => (p.includes && S.practices.find(x => x.id === p.includes && x !== p)) || null;
+const total = p => { const q = included(p); return own(p) + (q ? own(q) : 0); };
+
+/* Counts are kept as one number per practice per day. Sending the same day twice
+   replaces the number instead of adding it, so a retry can never double-count. */
+function setDay(d, id, n){
+  (S.days[d] = S.days[d] || {})[id] = Math.max(0, n);
+  S.dirty[d + "|" + id] = 1;
+}
+function add(id, n, d = today()){
+  const was = get(d, id), now = Math.max(0, was + n);
+  if (now === was) return;
+  setDay(d, id, now);
+  S.undo.push([d, id, now - was]); S.undo = S.undo.slice(-50);
+  save(); queueSync();
+}
+function undo(id){
+  for (let i = S.undo.length - 1; i >= 0; i--) if (S.undo[i][1] === id) {
+    const [d, , n] = S.undo.splice(i, 1)[0];
+    setDay(d, id, get(d, id) - n); save(); queueSync(); return;
+  }
+}
+
+/* ---------- Google Sheet ---------- */
+let syncing = false, timer = 0, problem = "";
+const waiting = () => Object.keys(S.dirty).length > 0 || S.cfgRev !== S.cfgSent;
+function status(){
+  if (!storageOK) return "This browser isn't saving counts";
+  if (!S.url) return "Saved on this phone";
+  if (syncing) return "Saving to Google Sheet…";
+  if (waiting()) return problem || (navigator.onLine ? "Saving soon" : "Offline. Will save to the Sheet later");
+  return "Saved to Google Sheet";
+}
+function showStatus(){ const el = document.getElementById("status"); if (el) el.textContent = status(); }
+function queueSync(){ showStatus(); if (!S.url) return; clearTimeout(timer); timer = setTimeout(sync, 4000); }
+async function call(url, body, keepalive){
+  // text/plain is deliberate: Apps Script cannot answer the check browsers send before a JSON post
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify(body), keepalive:!!keepalive});
+  const j = await r.json();
+  if (!j || !j.ok) throw new Error((j && j.error) || "The Sheet refused the update");
+  return j;
+}
+async function sync(leaving){
+  clearTimeout(timer);
+  if (!S.url || syncing || !waiting()) return showStatus();
+  syncing = true; showStatus();
+  const url = S.url, rev = S.cfgRev;
+  const rows = Object.keys(S.dirty).slice(0, 400).map(k => {
+    const [date, id] = k.split("|"), p = S.practices.find(x => x.id === id);
+    return {date, id, name:p ? p.name : id, count:get(date, id)};
+  });
+  let ok = false;
+  try {
+    await call(url, {action:"save", rows, practices:S.practices}, leaving === true);
+    if (url === S.url) {
+      rows.forEach(r => { if (get(r.date, r.id) === r.count) delete S.dirty[r.date + "|" + r.id]; });
+      S.cfgSent = rev; S.lastSync = Date.now(); save();
+    }
+    problem = ""; ok = true;
+  } catch (e) { problem = navigator.onLine ? "Couldn't reach the Sheet. Will try again" : ""; }
+  syncing = false; showStatus();
+  if (waiting()) timer = setTimeout(sync, ok ? 1500 : 60000);
+}
+async function connect(url){
+  const data = await call(url, {action:"load"});
+  // Bring in what the Sheet already has first, so a new phone never overwrites old counts.
+  const theirs = (Array.isArray(data.practices) ? data.practices : [])
+    .filter(p => p && /^[a-z][a-z0-9]*$/.test(p.id) && p.name)
+    .map(p => ({id:p.id, name:String(p.name).slice(0,80), target:whole(p.target), before:whole(p.before), includes:/^[a-z][a-z0-9]*$/.test(p.includes) ? p.includes : ""}));
+  if (theirs.length) {
+    if (S.cfgRev === 0) S.practices = theirs;
+    else theirs.forEach(p => { if (!S.practices.some(x => x.id === p.id)) S.practices.push(p); });
+  }
+  (Array.isArray(data.rows) ? data.rows : []).forEach(r => {
+    if (/^\d{4}-\d\d-\d\d$/.test(r.date) && /^[a-z][a-z0-9]*$/.test(r.id))
+      (S.days[r.date] = S.days[r.date] || {})[r.id] = Math.max(get(r.date, r.id), whole(r.count));
+  });
+  S.dirty = {};
+  for (const d in S.days) for (const id in S.days[d]) S.dirty[d + "|" + id] = 1;
+  S.url = url; S.cfgRev++; problem = ""; save();
+  await sync();
+}
+addEventListener("online", () => sync());
+document.addEventListener("visibilitychange", () => { if (document.hidden) sync(true); else { route(); sync(); } });
+
+/* ---------- Screens ---------- */
+function home(){
+  app.innerHTML = `<header><h1>Ngöndro</h1><a class="link" href="#settings">Settings</a></header>
+  <p class="soft" id="status" role="status">${status()}</p>
+  <ul class="list">${S.practices.map(p => {
+    const t = total(p), d = get(today(), p.id), pct = p.target ? Math.min(100, t / p.target * 100) : 0;
+    return `<li><a href="#p-${p.id}"><div class="row"><strong>${esc(p.name)}</strong><span class="num">${fmt(t)}</span></div>
+      ${p.target ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}
+      <div class="row soft num"><span>${d ? fmt(d) + " today" : "None yet today"}</span><span>${p.target ? "of " + fmt(p.target) : "No target"}</span></div></a></li>`;
+  }).join("")}</ul>`;
+}
+
+const malaNote = () => S.malaCount === 100 ? "<strong>Each mala of 108 beads counts as 100</strong> by default. If your lama instructs you to count 108, change it in Settings." : "Each mala of 108 beads counts as 108.";
+const niceDate = d => { const [y, m, x] = d.split("-").map(Number);
+  return new Date(y, m - 1, x).toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric", year:"numeric"}); };
+
+function logPage(p){
+  app.innerHTML = `<header><a class="link" href="#">‹ All practices</a><span class="soft" id="status" role="status">${status()}</span></header>
+  <h1>${esc(p.name)}</h1>
+  <dl class="num"><div><dt>Total</dt><dd id="t"></dd></div><div><dt>Remaining</dt><dd id="r"></dd></div><div><dt>Today</dt><dd id="d"></dd></div></dl>
+  ${included(p) ? `<p class="soft num">Total includes ${fmt(own(included(p)))} from ${esc(included(p).name)}. Log here only mantras beyond those.</p>` : ""}
+  <form id="log">
+    <h2>Log your practice</h2>
+    <label>Completed malas<input id="malas" type="number" inputmode="numeric" min="0" max="100000" step="1" placeholder="0"></label>
+    <p>${malaNote()}</p>
+    <p class="soft">Log only full malas. A partial mala doesn't count.</p>
+    <label>Date<input id="day" type="date" value="${today()}" max="${today()}" required></label>
+    <div class="acts"><button class="btn main num" id="addb">Add to log</button></div>
+  </form>
+  <div class="row"><p id="said" role="status"></p><button class="link" id="undo" hidden>Undo</button></div>
+  <section id="past"></section>`;
+  const $ = id => document.getElementById(id);
+  const amount = () => whole($("malas").value) * S.malaCount;
+  const button = () => { const n = amount(); $("addb").disabled = !n; $("addb").textContent = n ? "Add " + fmt(n) + " to log" : "Add to log"; };
+  const draw = () => {
+    const t = total(p), days = Object.keys(S.days).filter(d => get(d, p.id)).sort().reverse();
+    $("t").textContent = fmt(t); $("d").textContent = fmt(get(today(), p.id));
+    $("r").textContent = !p.target ? "No target" : t >= p.target ? "Complete" : fmt(p.target - t);
+    $("past").innerHTML = days.length ? `<h2>Past days</h2><ul class="list">${days.slice(0, 60).map(d =>
+      `<li class="day num"><span>${esc(niceDate(d))}</span><strong>${fmt(get(d, p.id))}</strong><button class="link" data-d="${esc(d)}" aria-label="Edit ${esc(niceDate(d))}">Edit</button></li>`).join("")}</ul>` : "";
+    button(); showStatus();
+  };
+  $("log").oninput = button;
+  $("log").onsubmit = e => {
+    e.preventDefault();
+    const n = amount(), d = $("day").value; if (!n || !d) return;
+    add(p.id, n, d);
+    $("said").textContent = `Added ${fmt(n)} for ${niceDate(d)}.`; $("undo").hidden = false;
+    $("malas").value = ""; document.activeElement.blur(); draw();
+  };
+  $("undo").onclick = () => { undo(p.id); $("said").textContent = "Undone."; $("undo").hidden = true; draw(); };
+  $("past").onclick = e => {
+    const d = e.target.dataset.d; if (!d) return;
+    // Blank when the day mixes malas counted as 100 and as 108
+    const m = get(d, p.id) / S.malaCount;
+    dlg.innerHTML = `<form method="dialog"><h1>${esc(niceDate(d))}</h1>
+      <p class="soft num">Logged now: ${fmt(get(d, p.id))}</p>
+      <label>Completed malas for this day<input id="fix" type="number" inputmode="numeric" min="0" max="100000" step="1" value="${Number.isInteger(m) ? m : ""}" required></label>
+      <p class="soft">Each mala counts as ${S.malaCount}.</p>
+      <div class="acts"><button class="btn main" value="save">Save</button><button class="btn" value="no" formnovalidate>Cancel</button></div></form>`;
+    dlg.onclose = () => {
+      if (dlg.returnValue === "save") {
+        add(p.id, whole($("fix").value) * S.malaCount - get(d, p.id), d);
+        $("said").textContent = `Changed ${niceDate(d)}.`; $("undo").hidden = false;
+      }
+      draw();
+    };
+    dlg.returnValue = ""; dlg.showModal();
+  };
+  draw();
+}
+
+let scriptText = "";
+function settings(){
+  app.innerHTML = `<header><a class="link" href="#">‹ All practices</a><span class="soft" id="status" role="status">${status()}</span></header>
+  <h1>Settings</h1>
+  <h2>Google Sheet</h2>
+  <p class="soft">Your counts go only to the Sheet you connect here. Use one Sheet with one phone.</p>
+  <label>Web app link from your Sheet<input id="url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(S.url)}"></label>
+  <div class="acts"><button class="btn main" id="conn">${S.url ? "Reconnect" : "Connect"}</button>
+  <button class="btn" id="copy">Copy Sheet script</button><button class="btn" id="off" ${S.url ? "" : "disabled"}>Disconnect</button></div>
+  <p id="say" role="status"></p>
+  <details><summary>How to set up the Sheet</summary><div><ol>
+    <li>On a computer, make a new Google Sheet. Choose Extensions, then Apps Script.</li>
+    <li>Delete what's there, paste the Sheet script, and save. The script is at <a href="google-sheet-script.txt">this link</a>.</li>
+    <li>Choose Deploy, then New deployment. Pick the type Web app.</li>
+    <li>Set "Execute as" to Me and "Who has access" to Anyone. Choose Deploy and allow access.</li>
+    <li>Send the web app link to your phone, paste it above, and tap Connect.</li>
+  </ol><p>Keep that link private. Anyone who has it can read and change your counts.</p></div></details>
+  <h2>Counting malas</h2>
+  <p class="soft">By default, each mala of 108 beads counts as 100. Change this to 108 only if your lama instructs you to count that way.</p>
+  <label>Each mala of 108 beads counts as<select id="msize"><option value="100">100 (default)</option><option value="108">108</option></select></label>
+  <p class="soft">Changing this affects new entries only.</p>
+  <h2>Practices</h2>
+  <p class="soft">Use a target of 0 to count without a target.</p>
+  <div id="plist">${S.practices.map((p, i) => `<details><summary>${esc(p.name)}</summary><div data-i="${i}">
+    <label>Name<input data-f="name" maxlength="80" value="${esc(p.name)}"></label>
+    <div class="two"><label>Target<input data-f="target" type="number" inputmode="numeric" min="0" value="${p.target}"></label>
+    <label>Done before this app<input data-f="before" type="number" inputmode="numeric" min="0" value="${p.before}"></label></div>
+    <div class="acts"><button class="btn" data-a="up" ${i ? "" : "disabled"}>Move up</button><button class="btn" data-a="del">Remove</button></div></div></details>`).join("")}</div>
+  <p><button class="btn" id="newp">Add a practice</button></p>`;
+  const $ = id => document.getElementById(id), say = t => { $("say").textContent = t; };
+  $("msize").value = String(S.malaCount);
+  $("msize").onchange = e => { S.malaCount = Number(e.target.value); save(); };
+  if (!scriptText) fetch("google-sheet-script.txt").then(r => r.ok ? r.text() : "").then(t => { scriptText = t; }).catch(() => {});
+  $("copy").onclick = async () => {
+    try { if (!scriptText) throw 0; await navigator.clipboard.writeText(scriptText); say("Script copied."); }
+    catch (e) { say("Couldn't copy it here. Open the script from the setup steps below."); }
+  };
+  $("conn").onclick = async () => {
+    const u = $("url").value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) return say("That doesn't look like a web app link. It should start with https://script.google.com and end with /exec.");
+    if (syncing) return say("Still saving. Try again in a moment.");
+    $("conn").disabled = true; say("Connecting…");
+    try { await connect(u); if (location.hash === "#settings") { settings(); document.getElementById("say").textContent = waiting() ? "Connected. Some counts are still waiting to save." : "Connected. Your counts are in the Sheet."; } }
+    catch (e) { say("Couldn't connect. Check the link, and that \"Who has access\" is set to Anyone."); $("conn").disabled = false; }
+  };
+  $("off").onclick = () => { S.url = ""; problem = ""; save(); settings(); document.getElementById("say").textContent = "Disconnected. Your Sheet and the counts on this phone are unchanged."; };
+  const changed = () => { S.cfgRev++; save(); queueSync(); };
+  $("plist").onchange = e => {
+    const f = e.target.dataset.f; if (!f) return;
+    const box = e.target.closest("[data-i]"), p = S.practices[box.dataset.i];
+    if (f === "name") { p.name = e.target.value.trim() || p.name; box.parentElement.querySelector("summary").textContent = p.name; }
+    else p[f] = whole(e.target.value);
+    e.target.value = p[f]; changed();
+  };
+  $("plist").onclick = e => {
+    const a = e.target.dataset.a; if (!a) return;
+    const i = Number(e.target.closest("[data-i]").dataset.i), p = S.practices[i];
+    if (a === "up") { S.practices.splice(i - 1, 0, S.practices.splice(i, 1)[0]); changed(); settings(); }
+    if (a === "del") {
+      dlg.innerHTML = `<form method="dialog"><h1>Remove ${esc(p.name)}?</h1><p>It will leave the app. Daily counts already saved in your Sheet's Log stay there.</p>
+        <div class="acts"><button class="btn main" value="yes">Remove</button><button class="btn" value="no">Cancel</button></div></form>`;
+      dlg.onclose = () => { if (dlg.returnValue === "yes") { 
+        // Keep the removed total in any count that was including it
+        S.practices.forEach(x => { if (x.includes === p.id) { x.before += own(p); x.includes = ""; } });
+        S.practices = S.practices.filter(x => x !== p); changed(); settings(); } };
+      dlg.returnValue = ""; dlg.showModal();
+    }
+  };
+  $("newp").onclick = () => {
+    S.practices.push({id:"c" + Date.now().toString(36), name:"New practice", target:110000, before:0, includes:""});
+    changed(); settings(); const all = document.querySelectorAll("#plist details"), last = all[all.length - 1];
+    last.open = true; last.querySelector("input").select();
+  };
+}
+
+let shown = null, shownDay = "";
+function route(){
+  const h = location.hash;
+  // Coming back to the app mid-edit should not wipe what was being typed
+  // ...but if the app was left open overnight, a log page needs the new date
+  if (h === shown && h !== "" && (h === "#settings" || dlg.open || shownDay === today())) return;
+  if (dlg.open) dlg.close("no");
+  const p = h.startsWith("#p-") && S.practices.find(x => "#p-" + x.id === h);
+  if (p) logPage(p); else if (h === "#settings") settings(); else home();
+  if (h !== shown) scrollTo(0, 0);
+  shown = h; shownDay = today();
+}
+addEventListener("hashchange", route);
+route(); sync();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
