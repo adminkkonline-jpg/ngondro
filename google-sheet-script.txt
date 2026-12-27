@@ -6,8 +6,8 @@
  * The line below limits the script to this one spreadsheet.
  * @OnlyCurrentDoc
  */
-const LOG = ['Date', 'Practice', 'Count', 'Last updated', 'ID'];
-const SUM = ['Practice', 'Total', 'Target', 'Remaining', 'Done before app', 'ID', 'Includes ID'];
+const DAY = ['Date', 'Count', 'Last updated', 'ID'];
+const TOT = ['Practice', 'Total', 'Target', 'Remaining', 'Done before app', 'ID', 'Includes ID'];
 
 function doGet() {
   return ContentService.createTextOutput('The Ngondro Log script is running. Paste this page\'s link into the app.');
@@ -18,10 +18,12 @@ function doPost(e) {
   try {
     lock.waitLock(20000);
     const msg = JSON.parse(e.postData.contents);
-    if (msg.action === 'load') return reply({ ok: true, rows: readLog(), practices: readSummary() });
+    if (msg.action === 'load') return reply({ ok: true, rows: readDays(), practices: readTotals() });
     if (msg.action === 'save') {
-      saveLog(msg.rows || []);
-      saveSummary(msg.practices || []);
+      const practices = (msg.practices || []).filter(p => goodId(p.id));
+      const tabs = practiceTabs(practices);
+      saveDays(msg.rows || [], tabs);
+      saveTotals(practices);
       SpreadsheetApp.flush();
       return reply({ ok: true });
     }
@@ -37,19 +39,12 @@ function reply(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function tab(name, headers) {
-  const book = SpreadsheetApp.getActiveSpreadsheet();
-  let s = book.getSheetByName(name);
-  if (!s) {
-    s = book.insertSheet(name);
-    s.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
-    s.setFrozenRows(1);
-    const summary = name === 'Summary';
-    s.setColumnWidth(summary ? 1 : 2, 300);
-    s.setColumnWidth(summary ? 5 : 4, 150);
-    s.getRange(2, summary ? 2 : 3, s.getMaxRows() - 1, summary ? 4 : 1).setNumberFormat('#,##0');
-  }
-  return s;
+function goodId(id) {
+  return /^[a-z][a-z0-9]*$/.test(id);
+}
+
+function book() {
+  return SpreadsheetApp.getActiveSpreadsheet();
 }
 
 function body(s, width) {
@@ -59,7 +54,7 @@ function body(s, width) {
 
 function dateText(v) {
   return v instanceof Date
-    ? Utilities.formatDate(v, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'yyyy-MM-dd')
+    ? Utilities.formatDate(v, book().getSpreadsheetTimeZone(), 'yyyy-MM-dd')
     : String(v);
 }
 
@@ -69,35 +64,112 @@ function plain(v) {
   return /^[=+\-@]/.test(t) ? "'" + t : t;
 }
 
-function readLog() {
-  return body(tab('Log', LOG), 5).filter(r => r[4]).map(r => ({ date: dateText(r[0]), id: String(r[4]), count: Number(r[2]) || 0 }));
+function heading(s, headers) {
+  s.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+  s.setFrozenRows(1);
 }
 
-function readSummary() {
-  return body(tab('Summary', SUM), 7).filter(r => r[5]).map(r => ({ id: String(r[5]), name: String(r[0]), target: Number(r[2]) || 0, before: Number(r[4]) || 0, includes: String(r[6] || '') }));
+// The Totals tab, always first. A new spreadsheet's blank tab is reused for it.
+function totalsTab() {
+  const b = book();
+  let s = b.getSheetByName('Totals');
+  if (!s) {
+    const first = b.getSheets()[0];
+    s = first.getLastRow() === 0 ? first.setName('Totals') : b.insertSheet('Totals', 0);
+    heading(s, TOT);
+    s.setColumnWidth(1, 300);
+    s.setColumnWidth(5, 150);
+    s.getRange(2, 2, s.getMaxRows() - 1, 4).setNumberFormat('#,##0');
+  }
+  return s;
 }
 
-// One row per practice per day. Saving a day again replaces its count.
-function saveLog(rows) {
-  const s = tab('Log', LOG);
-  const where = {};
-  body(s, 5).forEach((r, i) => { where[dateText(r[0]) + '|' + r[4]] = i + 2; });
-  let next = s.getLastRow() + 1;
-  const now = new Date();
+// Each practice tab keeps its ID in the heading of hidden column D,
+// so the script still finds the tab if you rename it.
+function findTabs() {
+  const tabs = {};
+  book().getSheets().forEach(s => {
+    if (s.getName() === 'Totals') return;
+    const id = String(s.getRange(1, 4).getValue()).replace(/^ID: /, '');
+    if (goodId(id) && String(s.getRange(1, 1).getValue()) === 'Date') tabs[id] = s;
+  });
+  return tabs;
+}
+
+// Tab names can't hold some characters, and no two can match.
+function tabName(name) {
+  const base = String(name).replace(/[:\\\/?*\[\]']/g, '').trim().slice(0, 80) || 'Practice';
+  const used = book().getSheets().map(s => s.getName().toLowerCase());
+  let out = base;
+  for (let n = 2; used.indexOf(out.toLowerCase()) >= 0; n++) out = base + ' ' + n;
+  return out;
+}
+
+function newTab(id, name) {
+  const b = book();
+  const s = b.insertSheet(tabName(name), b.getSheets().length);
+  heading(s, DAY.slice(0, 3).concat('ID: ' + id));
+  const rows = s.getMaxRows() - 1;
+  s.getRange(2, 1, rows, 1).setNumberFormat('@');
+  s.getRange(2, 2, rows, 1).setNumberFormat('#,##0');
+  s.setColumnWidth(3, 170);
+  s.hideColumns(4);
+  return s;
+}
+
+// Makes any missing tabs. Renames a tab only when the practice was renamed in the app.
+function practiceTabs(practices) {
+  const before = {};
+  readTotals().forEach(p => { before[p.id] = p.name; });
+  const tabs = findTabs();
+  practices.forEach(p => {
+    if (!tabs[p.id]) tabs[p.id] = newTab(p.id, p.name);
+    else if (before[p.id] && before[p.id] !== String(p.name).slice(0, 80)) tabs[p.id].setName(tabName(p.name));
+  });
+  return tabs;
+}
+
+function readDays() {
+  const tabs = findTabs(), out = [];
+  Object.keys(tabs).forEach(id => {
+    body(tabs[id], 2).forEach(r => { if (r[0]) out.push({ date: dateText(r[0]), id: id, count: Number(r[1]) || 0 }); });
+  });
+  return out;
+}
+
+function readTotals() {
+  return body(totalsTab(), 7).filter(r => r[5]).map(r => ({ id: String(r[5]), name: String(r[0]), target: Number(r[2]) || 0, before: Number(r[4]) || 0, includes: String(r[6] || '') }));
+}
+
+// One row per day on each practice's tab. Saving a day again replaces its count.
+function saveDays(rows, tabs) {
+  const now = new Date(), byId = {};
   rows.forEach(r => {
-    if (!/^\d{4}-\d\d-\d\d$/.test(r.date) || !/^[a-z][a-z0-9]*$/.test(r.id)) return;
-    const key = r.date + '|' + r.id;
-    const at = where[key] || (where[key] = next++);
-    s.getRange(at, 1).setNumberFormat('@');
-    s.getRange(at, 1, 1, 5).setValues([[r.date, plain(r.name), Number(r.count) || 0, now, r.id]]);
+    if (/^\d{4}-\d\d-\d\d$/.test(r.date) && goodId(r.id)) (byId[r.id] = byId[r.id] || []).push(r);
+  });
+  Object.keys(byId).forEach(id => {
+    const s = tabs[id] || (tabs[id] = newTab(id, byId[id][0].name));
+    const where = {};
+    let last = '', next = s.getLastRow() + 1, sort = false;
+    body(s, 1).forEach((r, i) => { const d = dateText(r[0]); where[d] = i + 2; if (d > last) last = d; });
+    byId[id].forEach(r => {
+      if (!where[r.date]) {
+        where[r.date] = next++;
+        if (r.date < last) sort = true; else last = r.date;
+      }
+      const at = where[r.date];
+      s.getRange(at, 1).setNumberFormat('@');
+      s.getRange(at, 1, 1, 3).setValues([[r.date, Number(r.count) || 0, now]]);
+    });
+    // Whole rows move together, so notes you add beside a day stay with it.
+    if (sort) s.getRange(2, 1, s.getLastRow() - 1, s.getLastColumn()).sort(1);
   });
 }
 
-function saveSummary(practices) {
+function saveTotals(practices) {
   if (!practices.length) return;
-  const s = tab('Summary', SUM);
-  const sums = {};
-  readLog().forEach(r => { sums[r.id] = (sums[r.id] || 0) + r.count; });
+  const s = totalsTab(), sums = {};
+  readDays().forEach(r => { sums[r.id] = (sums[r.id] || 0) + r.count; });
   const own = id => { const p = practices.find(x => x.id === id); return p ? (Number(p.before) || 0) + (sums[id] || 0) : 0; };
   const out = practices.map(p => {
     const before = Number(p.before) || 0, target = Number(p.target) || 0;

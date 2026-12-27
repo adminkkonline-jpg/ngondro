@@ -322,7 +322,7 @@ function settings(){
     const i = Number(e.target.closest("[data-i]").dataset.i), p = S.practices[i];
     if (a === "up") { S.practices.splice(i - 1, 0, S.practices.splice(i, 1)[0]); changed(); settings(); }
     if (a === "del") {
-      dlg.innerHTML = `<form method="dialog"><h1>Remove ${esc(p.name)}?</h1><p>It will leave the app. Daily counts already saved in your Sheet's Log stay there.</p>
+      dlg.innerHTML = `<form method="dialog"><h1>Remove ${esc(p.name)}?</h1><p>It will leave the app. Its tab in your Google Sheet, if you have one, stays there.</p>
         <div class="acts"><button class="btn main" value="yes">Remove</button><button class="btn" value="no">Cancel</button></div></form>`;
       dlg.onclose = () => { if (dlg.returnValue === "yes") { 
         // Keep the removed total in any count that was including it

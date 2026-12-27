@@ -55,11 +55,13 @@ Each person makes their own Sheet, so numbers are never mixed.
 7. Copy the **Web app** link, which ends in `/exec`, and send it to your phone.
 8. In the app, open **Settings**, paste the link, and tap **Connect**.
 
-The Sheet gets two tabs. **Log** has one row per practice per day. **Summary** has totals, targets and what remains.
+The Sheet gets a **Totals** tab, with the total, target and remaining count for every practice, and a separate tab for each practice with one row per day.
 
 Good to know:
 
 - **Keep the `/exec` link private.** Anyone who has it can read and change your counts.
+- Make corrections in the app, not in the Sheet. The app doesn't pick up edits made in the Sheet.
+- You can add your own notes in the columns to the right on a practice's tab.
 - Counts made offline are sent the next time the app is open with a connection.
 - Use one phone per Sheet. Two phones counting the same practice on the same day would replace each other's number.
 - On a new phone, connect the same link and your counts come back.
@@ -103,7 +105,8 @@ Google Sheet:
 - Give me a Google Apps Script to paste into my own Sheet and deploy as a web
   app (Execute as: Me, Access: Anyone, not "Anyone with
   Google account"). Limit it to that one spreadsheet.
-- A "Log" tab with one row per practice per day, and a "Summary" tab with totals.
+- A "Totals" tab with total, target and remaining for every practice, and a separate
+  tab for each practice with one row per day.
 - Send the day's full count and replace the existing row, so a repeated send
   never counts twice. Post as text/plain so the browser allows it.
 - Save on the phone first. If offline, send later.
