@@ -276,7 +276,8 @@ function settings(){
     <li>On a computer, make a new Google Sheet. Choose Extensions, then Apps Script.</li>
     <li>Delete what's there, paste the Sheet script, and save. The script is at <a href="google-sheet-script.txt">this link</a>.</li>
     <li>Choose Deploy, then New deployment. Pick the type Web app.</li>
-    <li>Set "Execute as" to Me and "Who has access" to Anyone. Choose Deploy and allow access.</li>
+    <li>Set "Execute as" to Me and "Who has access" to plain Anyone, not "Anyone with Google account". Choose Deploy.</li>
+    <li>Choose Authorize access and pick your account. If Google says it hasn't verified the app, choose Advanced, then "Go to Untitled project". Then allow access.</li>
     <li>Send the web app link to your phone, paste it above, and tap Connect.</li>
   </ol><p>Keep that link private. Anyone who has it can read and change your counts.</p></div></details>
   <h2>Counting malas</h2>
@@ -305,7 +306,7 @@ function settings(){
     if (syncing) return say("Still saving. Try again in a moment.");
     $("conn").disabled = true; say("Connecting…");
     try { await connect(u); if (location.hash === "#settings") { settings(); document.getElementById("say").textContent = waiting() ? "Connected. Some counts are still waiting to save." : "Connected. Your counts are in the Sheet."; } }
-    catch (e) { say("Couldn't connect. Check the link, and that \"Who has access\" is set to Anyone."); $("conn").disabled = false; }
+    catch (e) { say("Couldn't connect. Check the link, and that \"Who has access\" is set to plain Anyone, not Anyone with Google account."); $("conn").disabled = false; }
   };
   $("off").onclick = () => { S.url = ""; problem = ""; save(); settings(); document.getElementById("say").textContent = "Disconnected. Your Sheet and the counts on this phone are unchanged."; };
   const changed = () => { S.cfgRev++; save(); queueSync(); };

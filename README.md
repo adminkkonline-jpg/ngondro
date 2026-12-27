@@ -50,8 +50,8 @@ Each person makes their own Sheet, so numbers are never mixed.
 2. Choose **Extensions**, then **Apps Script**.
 3. Delete what is there. Paste in everything from `google-sheet-script.txt`, then save.
 4. Choose **Deploy**, then **New deployment**. Click the gear and pick **Web app**.
-5. Set **Execute as** to **Me** and **Who has access** to **Anyone**. Choose **Deploy**.
-6. Google asks you to allow access. It may warn that the app isn't verified, because this is your own private script. Choose **Advanced**, then continue to the project.
+5. Set **Execute as** to **Me** and **Who has access** to plain **Anyone**. Don't pick "Anyone with Google account", because the app won't be able to connect. Choose **Deploy**.
+6. Choose **Authorize access** and pick your Google account. Google may warn that it hasn't verified the app, because this is your own private script. Choose **Advanced**, then **Go to Untitled project (unsafe)**, and allow access. It should ask only for the spreadsheet the script is installed in.
 7. Copy the **Web app** link, which ends in `/exec`, and send it to your phone.
 8. In the app, open **Settings**, paste the link, and tap **Connect**.
 
@@ -101,7 +101,8 @@ where I enter malas. Settings can change it to 108 if my lama instructs it.
 
 Google Sheet:
 - Give me a Google Apps Script to paste into my own Sheet and deploy as a web
-  app (Execute as: Me, Access: Anyone). Limit it to that one spreadsheet.
+  app (Execute as: Me, Access: Anyone, not "Anyone with
+  Google account"). Limit it to that one spreadsheet.
 - A "Log" tab with one row per practice per day, and a "Summary" tab with totals.
 - Send the day's full count and replace the existing row, so a repeated send
   never counts twice. Post as text/plain so the browser allows it.

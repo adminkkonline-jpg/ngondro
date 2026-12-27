@@ -1,7 +1,7 @@
 /**
  * Ngöndro Log: saves counts from the phone app into this Google Sheet.
  * Paste into Extensions > Apps Script, then Deploy > New deployment > Web app,
- * "Execute as: Me", "Who has access: Anyone".
+ * "Execute as: Me", "Who has access: Anyone" (not "Anyone with Google account").
  *
  * The line below limits the script to this one spreadsheet.
  * @OnlyCurrentDoc
@@ -44,6 +44,10 @@ function tab(name, headers) {
     s = book.insertSheet(name);
     s.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
     s.setFrozenRows(1);
+    const summary = name === 'Summary';
+    s.setColumnWidth(summary ? 1 : 2, 300);
+    s.setColumnWidth(summary ? 5 : 4, 150);
+    s.getRange(2, summary ? 2 : 3, s.getMaxRows() - 1, summary ? 4 : 1).setNumberFormat('#,##0');
   }
   return s;
 }
